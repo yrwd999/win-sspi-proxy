@@ -1,8 +1,25 @@
 import socket, threading, base64, struct, time
 import sspi, sspicon, win32security
 
-CORP_PROXY = "paloalto.cncgc.aufn.vwgroup.com"
-CORP_PORT = 8080
+import os
+
+# ============ 配置区 ============
+# 优先级: 环境变量 > 脚本硬编码
+# 使用方法:
+#   set SSPI_PROXY_HOST=paloalto.cncgc.aufn.vwgroup.com
+#   set SSPI_PROXY_PORT=8080
+#   python sspi_proxy.py
+# =================================
+CORP_PROXY = os.environ.get("SSPI_PROXY_HOST", "")
+CORP_PORT = int(os.environ.get("SSPI_PROXY_PORT", "0"))
+
+if not CORP_PROXY or CORP_PORT == 0:
+    # 默认值保留但提示用户必须配置
+    import sys
+    print("ERROR: 设置环境变量 SSPI_PROXY_HOST 和 SSPI_PROXY_PORT")
+    print("  例: set SSPI_PROXY_HOST=paloalto.cncgc.aufn.vwgroup.com")
+    print("      set SSPI_PROXY_PORT=8080")
+    sys.exit(1)
 
 def set_keepalive(sock):
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)

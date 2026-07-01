@@ -1,5 +1,29 @@
 # SSPI Proxy — Engineering Notes
 
+## 快速上手（其他公司网络）
+
+只需要改两个地方就能用在你自己的企业代理上：
+
+### 方式 1: 环境变量（推荐，不用改代码）
+
+```powershell
+set SSPI_PROXY_HOST=你的公司代理域名
+set SSPI_PROXY_PORT=你的公司代理端口
+python scripts\sspi_proxy.py
+```
+
+### 方式 2: 修改脚本默认值
+
+编辑 `scripts/sspi_proxy.py` 顶部的 `CORP_PROXY` 和 `CORP_PORT`。
+
+### 前提条件
+
+- Windows 系统（依赖 SSPI，仅 Windows）
+- Python 3.10+
+- pywin32（`pip install pywin32`）
+
+---
+
 ## 技术架构
 
 ```
@@ -13,15 +37,15 @@
 │  - TCP Keep-Alive 10s/5s     │
 │  - 双向 TCP 字节流转发         │
 └──────────────────────────────┘
-    │ HTTPS Proxy: paloalto.cncgc.aufn.vwgroup.com:8080
+    │ HTTPS Proxy: [你的公司代理:端口]
     ▼
-[企业 Palo Alto 代理]
+[企业代理]
     │ 需要 Negotiate/NTLM 认证
     ▼
-[公网目标: openclaw.yrwd999.xyz:4443]
+[公网目标]
 ```
 
-## 核心难点
+## 核心原理
 
 ### 1. SSPI 认证
 
@@ -29,7 +53,7 @@ Windows 原生 SSPI 通过 `pywin32` 的 `sspi.ClientAuth` 模块调用，等价
 
 ```python
 ca = sspi.ClientAuth('Negotiate',
-    targetspn='HTTP/paloalto.cncgc.aufn.vwgroup.com',
+    targetspn=f'HTTP/{CORP_PROXY}',
     scflags=sspicon.ISC_REQ_MUTUAL_AUTH,
     datarep=sspicon.SECURITY_NETWORK_DREP)
 sec_buffer = win32security.PySecBufferDescType()
@@ -41,10 +65,7 @@ token = base64.b64encode(auth[0].Buffer).decode('ASCII')
 
 ### 2. 企业代理超时
 
-PA 代理对 CONNECT 隧道约 **28 秒空闲超时**：
-- 先不带认证发 CONNECT → 收到 407
-- 再带 Negotiate token 发 CONNECT → 收到 200 OK
-- 之后如果 28 秒无数据通过隧道 → PA 切断 TCP
+大部分企业代理对 CONNECT 隧道有空闲超时（本文环境实测 ~28 秒）。
 
 **解决**：TCP Keep-Alive 设为 10 秒空闲后探测、每 5 秒一次：
 ```python
@@ -67,7 +88,7 @@ while not alive.is_set():
         continue  # 超时后继续，让 TCP Keep-Alive 保持连接
 ```
 
-避免因为一端无数据而 `recv()` 永久阻塞，导致 keep-alive 包无法及时发送。
+避免因为一端无数据而 `recv()` 永久阻塞。
 
 ## 依赖
 
